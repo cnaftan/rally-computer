@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1311">
+<title>Rally Computer</title>
+<meta name="claude:search" content="Calculator de bord pentru raliuri de regularitate: arată avansul sau întârzierea față de media impusă, distanța, viteza și următoarea tulipă. Se conectează la un receptor GPS prin Bluetooth, importă medii și referințe din Excel și corectează automat distanța la tulipe. Ecran întunecat, cifre mari, ca un trip master.">
+<style>
+:root{color-scheme:dark;--bg:#0d1311;--pan:#151d1a;--pan2:#1c2622;--line:#2a3833;--ink:#eef3f0;--mut:#8fa39b;--ok:#3ddc84;--warn:#f2c94c;--bad:#ff6f59;--acc:#e6f5c8;--late:#ff6f59;--early:#5cc8ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent;user-select:none}
+button{font:inherit;color:var(--ink);background:var(--pan2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;cursor:pointer;touch-action:manipulation}
+button:active{filter:brightness(1.4)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.pri{background:#1f5f46;border-color:#2c7a5b}button.dan{background:#5a221b;border-color:#7a3226}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:#0a0f0d;border:1px solid var(--line);border-radius:10px;padding:9px;width:100%;user-select:text}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--pan);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pill{font-size:13px;padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.pill.ok{background:#173d2c;border-color:#2c7a5b;color:#bff3d6}.pill.warn{background:#4a3c10;border-color:#8a7220;color:#ffe9a8}.pill.bad{background:#4a1d17;border-color:#8a3226;color:#ffd0c8}
+#tabs{display:flex;gap:4px;margin-left:auto}#tabs button{min-height:36px;padding:4px 10px;font-size:14px}#tabs button.on{background:var(--acc);color:#0d1311;border-color:var(--acc)}
+.view{display:none;padding:8px}.view.on{display:block}
+</style>
+<div id="top">
+  <span id="pBle" class="pill bad">RaceBox: –</span>
+  <span id="pFix" class="pill">GPS: –</span>
+  <span id="pClk" class="pill">Ceas: –</span>
+  <span id="pAuto" class="pill">Auto: –</span>
+  <nav id="tabs">
+    <button data-v="race" class="on">Cursă</button><button data-v="stages">Probe</button><button data-v="set">Setări</button><button data-v="log">Jurnal</button><button id="bFs" aria-label="Ecran complet">⛶</button>
+  </nav>
+</div>
+
+<style>
+#race.on{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-columns:minmax(0,1fr)}
+@media (orientation:landscape) and (min-width:700px){#race.on{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:10px}
+#dCard{text-align:center;display:flex;flex-direction:column;justify-content:center}
+#delta{font-size:clamp(60px,min(22vw,30vh),190px);font-weight:800;line-height:.95;letter-spacing:-.02em}
+#hint{font-size:clamp(20px,5vw,34px);font-weight:800;min-height:1.2em}
+#dm{color:var(--mut);font-size:18px;min-height:1.4em}
+.bar{position:relative;height:18px;border-radius:9px;margin:8px 4px;background:linear-gradient(90deg,var(--early) 0 44%,var(--ok) 44% 56%,var(--late) 56%)}
+#needle{position:absolute;top:-6px;width:8px;height:30px;border-radius:4px;background:#fff;left:50%;transform:translateX(-50%);transition:left .12s;box-shadow:0 0 0 2px #0008}
+#next{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:baseline}
+#nKm{font-size:clamp(30px,min(8vw,11vh),56px);font-weight:800;grid-row:span 2}
+#nInfo{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nIn{color:var(--mut);font-size:15px}
+.kvs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.kv{background:var(--pan2);border-radius:10px;padding:6px 8px}.kv b{display:block;font-size:12px;font-weight:500;color:var(--mut)}.kv span{font-size:clamp(20px,min(4.6vw,7vh),30px);font-weight:700}
+.btns{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px}.btns button{font-size:20px;font-weight:700;min-height:58px;padding:4px}
+#bTul{background:#1f5f46;border-color:#2c7a5b;font-size:16px}
+#startBox{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;margin-top:8px;align-items:end}
+#startBox label{font-size:12px;color:var(--mut);display:block}
+#startBox .row2{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
+#delta{margin-bottom:.08em}#vClk{font-size:clamp(17px,min(3.8vw,6vh),26px)!important}
+@media (orientation:landscape) and (max-height:500px){.btns button{min-height:48px}.kvs{gap:5px;margin-top:5px}.btns{margin-top:5px}.kv{padding:4px 8px}#startBox{margin-top:5px;padding:6px}#next{padding:6px 10px}#top{padding:4px 8px}.pill{font-size:12px;padding:3px 8px}#tabs button{min-height:32px}.view{padding:6px}}
+#banner{position:fixed;left:8px;right:8px;bottom:calc(10px + env(safe-area-inset-bottom));display:none;gap:10px;align-items:center;background:#24302b;border:2px solid var(--acc);border-radius:14px;padding:10px 12px;z-index:9;box-shadow:0 8px 30px #000a}
+#banner.on{display:flex}#bnText{flex:1;font-size:17px;font-weight:600}
+#banner.bad{border-color:var(--bad)}
+</style>
+<section id="race" class="view on">
+  <div class="card" id="dCard">
+    <div class="bar"><div id="needle"></div></div>
+    <div id="delta" class="num">–</div>
+    <div id="hint"></div>
+    <div id="dm" class="num"></div>
+  </div>
+  <div>
+    <div class="card" id="next">
+      <div id="nKm" class="num">–</div>
+      <div id="nInfo">Nicio probă încărcată</div>
+      <div id="nIn" class="num">Mergi la Probe și importă fișierele Excel sau proba demo.</div>
+    </div>
+    <div class="kvs">
+      <div class="kv"><b>Distanță</b><span id="vKm" class="num">0,000</span></div>
+      <div class="kv"><b>Ideal</b><span id="vIdeal" class="num">–</span></div>
+      <div class="kv"><b>Viteză</b><span id="vSpd" class="num">0</span></div>
+      <div class="kv"><b>Medie impusă</b><span id="vAvg" class="num">–</span></div>
+      <div class="kv"><b id="lChr">Cronometru</b><span id="vChr" class="num">–</span></div>
+      <div class="kv"><b>Ora GPS</b><span id="vClk" class="num">–</span></div>
+    </div>
+    <div class="btns">
+      <button data-adj="-10">−10</button><button data-adj="-1">−1</button><button data-adj="1">+1</button><button data-adj="10">+10</button><button id="bTul">Tulipă</button><button id="bRev">REV</button>
+    </div>
+    <div class="card" id="startBox">
+      <div><label for="stTime">Ora de start (oficială)</label><input id="stTime" class="num" inputmode="numeric" placeholder="10:52:00"></div>
+      <button id="bMm">−1′</button><button id="bMp">+1′</button><button id="bMn">Minutul următor</button>
+      <div class="row2">
+        <select id="stMode" aria-label="Tip start"><option value="lansat">Start lansat</option><option value="oprit">Start oprit</option></select>
+        <button id="bArm" class="pri">Armează</button>
+        <button id="bLine">LINIE</button>
+      </div>
+      <div class="row2 r3"><button id="bStop" class="dan">Oprește proba</button><button id="bSim">Simulare</button><button id="bConn" class="pri">Conectează</button></div>
+    </div>
+  </div>
+</section>
+<div id="banner" role="status"><span id="bnText"></span><button id="bnApply" class="pri">Aplică</button><button id="bnUndo">Anulează</button><button id="bnX" aria-label="Închide">✕</button></div>
+
+<style>
+.sect{max-width:900px;margin:0 auto}
+.sect h2{font-size:18px;margin:14px 0 6px}
+.sect p.mut,.mut{color:var(--mut);font-size:14px}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.frm label{font-size:13px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:500}
+td.r,th.r{text-align:right}
+.scroll{overflow-x:auto}
+.g{color:var(--ok)}.y{color:var(--warn)}.rd{color:var(--bad)}
+.rowb{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#logTxt{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-wrap;max-height:50vh;overflow:auto;background:#0a0f0d;border-radius:10px;padding:8px;user-select:text}
+</style>
+<section id="stages" class="view">
+ <div class="sect">
+  <h2>Probe</h2>
+  <p class="mut">Importă aceleași fișiere Excel ca pentru Rabbit: mediile (coloane ZR NAME*, FROM*, TO*, SPEED 1*) și referințele (foaia Rabbit References: Km, Latitude, Longitude, Info, Radius). Referințele se atașează probei selectate.</p>
+  <div class="rowb">
+    <input type="file" id="fMed" accept=".xlsx,.csv" hidden><button id="bMed" class="pri">Importă medii</button>
+    <input type="file" id="fRef" accept=".xlsx,.csv" hidden><button id="bRef">Importă referințe în proba selectată</button>
+    <button id="bDemo">Încarcă proba demo Tunari</button>
+  </div>
+  <div class="frm"><div><label for="selStage">Proba activă</label><select id="selStage"></select></div></div>
+  <div id="stInfo" class="mut" style="margin-top:6px"></div>
+  <div class="scroll"><table id="tRefs"></table></div>
+  <div class="rowb"><button id="bDelStage" class="dan">Șterge proba</button><button id="bResetRefs">Resetează starea tulipelor</button></div>
+ </div>
+</section>
+
+<section id="set" class="view">
+ <div class="sect">
+  <h2>Sursă GPS</h2>
+  <div class="frm">
+   <div><label for="cSrc">Sursă</label><select id="cSrc"><option value="racebox">RaceBox Mini (Bluetooth)</option><option value="phone">GPS telefon (doar test)</option></select></div>
+   <div><label for="cLat">Latență Bluetooth (ms)</label><input id="cLat" inputmode="decimal"></div>
+   <div><label for="cCal">Factor distanță</label><input id="cCal" inputmode="decimal"></div>
+   <div><label for="cComp">Compensare (m/km)</label><input id="cComp" inputmode="decimal"></div>
+  </div>
+  <h2>Ceas și afișaj</h2>
+  <div class="frm">
+   <div><label for="cOrg">Decalaj ceas organizator (s, + = al lor e înainte)</label><input id="cOrg" inputmode="decimal"></div>
+   <div><label for="cSign">Semn afișat</label><select id="cSign"><option value="late">+ = în urmă (târziu)</option><option value="early">+ = în avans</option></select></div>
+   <div><label for="cZero">Zonă „perfect” (s)</label><input id="cZero" inputmode="decimal"></div>
+  </div>
+  <h2>Corecție automată la tulipe</h2>
+  <div class="frm">
+   <div><label for="cAuto">Corecție automată</label><select id="cAuto"><option value="1">Pornită</option><option value="0">Oprită</option></select></div>
+   <div><label for="cAcc">Precizie GPS minimă (m)</label><input id="cAcc" inputmode="decimal"></div>
+   <div><label for="cMax">Corecție maximă fără confirmare (m)</label><input id="cMax" inputmode="decimal"></div>
+   <div><label for="cRad">Rază implicită (m)</label><input id="cRad" inputmode="decimal"></div>
+   <div><label for="cWin">Fereastră căutare (m)</label><input id="cWin" inputmode="decimal"></div>
+  </div>
+  <h2>Simulare</h2>
+  <div class="frm">
+   <div><label for="cSimErr">Eroare distanță simulată (%)</label><input id="cSimErr" inputmode="decimal"></div>
+   <div><label for="cSimNoise">Zgomot poziție simulat (m)</label><input id="cSimNoise" inputmode="decimal"></div>
+  </div>
+  <p class="mut">Factorul de distanță se calculează dintr-o tură de calibrare: distanța oficială ÷ distanța afișată. Latența se reglează comparând ora afișată cu ceasul Rabbit (Auto Sync) sau cu ora organizatorului.</p>
+ </div>
+</section>
+
+<section id="log" class="view">
+ <div class="sect">
+  <h2>Raport probă</h2>
+  <div class="scroll"><table id="tRep"></table></div>
+  <div class="rowb"><button id="bCsv" class="pri">Salvează jurnalul CSV</button><button id="bCopy">Copiază CSV</button><button id="bClr" class="dan">Golește jurnalul</button></div>
+  <h2>Evenimente</h2>
+  <div id="logTxt"></div>
+ </div>
+</section>
+
+<script>
+{
+"use strict";
+const DEMO={"name":"TUNARI_DEMO","segs":[{"from":0,"to":4602,"v":40}],"refs":[{"km":0,"lat":44.551975,"lon":26.109719,"info":"START - Rompetrol Tunari","radius":30},{"km":0.031,"lat":44.552237,"lon":26.109847,"info":"T1 dreapta - Strada 1 Decembrie","radius":30},{"km":1.511,"lat":44.548839,"lon":26.127784,"info":"T2 drept - Str. Câmpului pe dreapta","radius":30},{"km":2.644,"lat":44.548899,"lon":26.14158,"info":"T3 stânga - Strada Mihai Eminescu","radius":30},{"km":3.091,"lat":44.552638,"lon":26.143375,"info":"T4 dreapta - Prelungirea Balta Pasărea","radius":30},{"km":4.601,"lat":44.548245,"lon":26.154968,"info":"FINAL","radius":30}],"line":[[44.551975,26.109719],[44.552087,26.109765],[44.552105,26.109792],[44.552237,26.109847],[44.552218,26.109941],[44.552199,26.110035],[44.551998,26.111015],[44.551955,26.111221],[44.551925,26.111362],[44.551873,26.111602],[44.55183,26.111806],[44.551726,26.112312],[44.551707,26.1124],[44.551633,26.112758],[44.551562,26.113102],[44.551497,26.11342],[44.551484,26.113484],[44.551416,26.113813],[44.551388,26.113944],[44.551062,26.115472],[44.551041,26.11558],[44.550951,26.116017],[44.55083,26.116571],[44.550774,26.116832],[44.550756,26.116925],[44.550742,26.116997],[44.550717,26.117111],[44.550597,26.117668],[44.550072,26.120077],[44.549994,26.120445],[44.549958,26.120617],[44.54993,26.120755],[44.549884,26.120959],[44.54986,26.12107],[44.549568,26.12239],[44.549545,26.122504],[44.549443,26.122961],[44.549387,26.12323],[44.549348,26.123428],[44.549312,26.123616],[44.549196,26.124312],[44.549167,26.124478],[44.549076,26.12496],[44.548791,26.126349],[44.548725,26.126692],[44.548707,26.126792],[44.548698,26.126898],[44.548701,26.127033],[44.548716,26.127165],[44.548759,26.127384],[44.548829,26.127739],[44.548854,26.127848],[44.548914,26.128135],[44.549073,26.128853],[44.549192,26.129416],[44.549225,26.129576],[44.549255,26.129741],[44.549276,26.129889],[44.549295,26.130049],[44.549307,26.130201],[44.549315,26.130362],[44.549341,26.130964],[44.549356,26.131459],[44.549364,26.131692],[44.549371,26.131932],[44.549373,26.132019],[44.549395,26.132592],[44.549426,26.133267],[44.549483,26.134584],[44.549531,26.13562],[44.549535,26.135719],[44.549543,26.135892],[44.549643,26.138116],[44.549662,26.138564],[44.549671,26.138742],[44.549681,26.138987],[44.549703,26.139386],[44.5497,26.13955],[44.549683,26.139701],[44.549646,26.139841],[44.54958,26.140031],[44.549338,26.140584],[44.549281,26.140709],[44.549248,26.14078],[44.54919,26.14091],[44.548944,26.141471],[44.548899,26.14158],[44.549024,26.141622],[44.549137,26.141664],[44.549783,26.141893],[44.5499,26.141935],[44.550014,26.141976],[44.550165,26.14204],[44.550219,26.142063],[44.550328,26.142118],[44.550442,26.142186],[44.550509,26.142231],[44.550716,26.142376],[44.550736,26.14239],[44.550864,26.142488],[44.551262,26.142815],[44.551632,26.143134],[44.55172,26.143206],[44.551831,26.143288],[44.551923,26.143338],[44.552024,26.143376],[44.552103,26.143394],[44.55219,26.143406],[44.552268,26.143406],[44.552362,26.1434],[44.552579,26.143381],[44.552638,26.143375],[44.552647,26.143452],[44.552889,26.145514],[44.552954,26.145826],[44.553087,26.146208],[44.553199,26.146461],[44.553277,26.146597],[44.553384,26.146733],[44.553577,26.146911],[44.553784,26.14711],[44.553894,26.147237],[44.553983,26.14739],[44.554058,26.147576],[44.55413,26.147877],[44.554149,26.148075],[44.554156,26.14825],[44.554132,26.148746],[44.554119,26.149013],[44.554073,26.149377],[44.554033,26.149556],[44.553852,26.150048],[44.553788,26.150177],[44.553721,26.150298],[44.553628,26.150422],[44.553527,26.150526],[44.553394,26.150653],[44.553251,26.150751],[44.553044,26.150861],[44.552862,26.150907],[44.55271,26.150946],[44.55248,26.150977],[44.552252,26.150995],[44.552103,26.15098],[44.551777,26.15092],[44.551445,26.150846],[44.551271,26.150831],[44.551058,26.150807],[44.550761,26.150829],[44.550269,26.15087],[44.549566,26.150925],[44.549209,26.150965],[44.548946,26.15105],[44.548734,26.151191],[44.548587,26.151327],[44.548516,26.151427],[44.548465,26.151497],[44.548378,26.151662],[44.54831,26.151836],[44.548227,26.152167],[44.548188,26.152547],[44.548175,26.152882],[44.548162,26.153406],[44.548198,26.154249],[44.548245,26.154968]]};
+const $=id=>document.getElementById(id);
+const num=s=>{const v=parseFloat(String(s??'').replace(',','.'));return isNaN(v)?null:v};
+const pad=(n,w=2)=>String(n).padStart(w,'0');
+const fKm=m=>(m/1000).toFixed(3).replace('.',',');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mono=()=>performance.timeOrigin+performance.now();
+function fClock(ms){const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+'.'+Math.floor(d.getMilliseconds()/100)}
+function fDur(s){const n=s<0;s=Math.abs(s);const m=Math.floor(s/60);return (n?'−':'')+pad(m)+':'+(s-m*60).toFixed(1).padStart(4,'0')}
+const sgn=(x,d=1)=>(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(d).replace('.',',');
+function save(k,v){try{localStorage.setItem('rc2_'+k,JSON.stringify(v))}catch(e){}}
+function load(k,d){try{const v=JSON.parse(localStorage.getItem('rc2_'+k));return v??d}catch(e){return d}}
+let logLines=load('log',[]);
+function log(t){logLines.unshift(fClock(now())+'  '+t);if(logLines.length>400)logLines.length=400;$('logTxt').textContent=logLines.join('\n');save('log',logLines)}
+
+// ---------- setări ----------
+const DEF={src:'racebox',lat:'15',cal:'1,0000',comp:'0',org:'0',sign:'late',zero:'0,2',auto:'1',acc:'5',max:'150',rad:'30',win:'300',simErr:'2',simNoise:'1,5'};
+const cfg=Object.assign({},DEF,load('cfg',{}));
+const CF={cSrc:'src',cLat:'lat',cCal:'cal',cComp:'comp',cOrg:'org',cSign:'sign',cZero:'zero',cAuto:'auto',cAcc:'acc',cMax:'max',cRad:'rad',cWin:'win',cSimErr:'simErr',cSimNoise:'simNoise'};
+for(const [id,k] of Object.entries(CF)){const e=$(id);e.value=cfg[k];e.addEventListener('change',()=>{cfg[k]=e.value;save('cfg',cfg);if(st.stage)recalcStart()})}
+const C=k=>num(cfg[k])??num(DEF[k]);
+
+// ---------- ceas GPS blocat ----------
+// offset = max(oraGPS − ceasLocal) pe ultimele 8 s (pachetul cel mai rapid) + latența minimă estimată
+const clk={win:[],off:null,last:0,tAcc:null};
+function clockSample(gpsMs,tAccNs){
+  const l=mono();clk.win.push([l,gpsMs-l]);while(clk.win.length&&l-clk.win[0][0]>8000)clk.win.shift();
+  let m=-Infinity;for(const s of clk.win)if(s[1]>m)m=s[1];
+  const o=m+C('lat');
+  if(clk.off!==null&&Math.abs(o-clk.off)>150)log('ATENȚIE: ceasul GPS a sărit cu '+sgn((o-clk.off)/1000,2)+' s');
+  clk.off=o;clk.last=l;clk.tAcc=tAccNs;
+}
+function now(){return clk.off!==null?mono()+clk.off:Date.now()}
+
+// ---------- probe ----------
+let stages=load('stages',{});let cur=load('cur',null);
+function saveStages(){save('stages',stages);save('cur',cur)}
+const st={stage:null,start:0,officialStart:0,armed:false,running:false,crossed:false,dist:0,adj:0,rev:false,
+  speed:0,fix:0,sv:0,hAcc:999,lat:null,lon:null,lastPkt:0,lastGood:null,lastItow:null,lastLocal:null,prev:null,
+  rows:load('rows',[]),lastRow:0,hz:0,hzN:0,hzT:mono(),pending:null,lastDelta:null,noFixSince:null};
+function stageObj(){return cur&&stages[cur]?stages[cur]:null}
+function stageLen(s){return s.segs.length?s.segs[s.segs.length-1].to:0}
+function idealTime(s,d){let t=0;const g=s.segs;for(let i=0;i<g.length;i++){const a=g[i].from,b=i+1<g.length?g[i+1].from:Infinity;if(d<=a)break;t+=(Math.min(d,b)-a)/(g[i].v/3.6)}return t}
+function idealDist(s,t){const g=s.segs;let rem=t;for(let i=0;i<g.length;i++){const a=g[i].from,b=i+1<g.length?g[i+1].from:Infinity,v=g[i].v/3.6,need=(b-a)/v;if(rem<=need)return a+rem*v;rem-=need}return 0}
+function avgAt(s,d){let v=s.segs[0]?.v||0;for(const g of s.segs)if(d>=g.from)v=g.v;return v}
+function selectStage(n){cur=n;saveStages();st.stage=stageObj();resetRefs(false);renderStages()}
+function resetRefs(logIt=true){const s=stageObj();if(!s)return;for(const r of s.refs){r.st='pend';delete r.res;delete r.trk}saveStages();if(logIt)log('Starea tulipelor resetată')}
+
+// ---------- citire xlsx fără biblioteci ----------
+async function unzip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=buf.byteLength-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--; if(e<0)throw new Error('nu e un fișier xlsx');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let i=0;i<n;i++){
+    const meth=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const raw=u8.subarray(ds,ds+cs);
+    out[name]={meth,raw};
+  }
+  return async name=>{const f=out[name];if(!f)return null;if(f.meth===0)return new TextDecoder().decode(f.raw);
+    const s=new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(s).text()};
+}
+async function readXlsx(buf){
+  const get=await unzip(buf),P=new DOMParser(),X=t=>P.parseFromString(t,'application/xml');
+  const ss=[];const sst=await get('xl/sharedStrings.xml');
+  if(sst)for(const si of X(sst).getElementsByTagName('si')){let t='';for(const x of si.getElementsByTagName('t'))t+=x.textContent;ss.push(t)}
+  const wb=X(await get('xl/workbook.xml')),rels=X(await get('xl/_rels/workbook.xml.rels')||'<r/>');
+  const rmap={};for(const r of rels.getElementsByTagName('Relationship'))rmap[r.getAttribute('Id')]=r.getAttribute('Target');
+  const sheets={};
+  for(const sh of wb.getElementsByTagName('sheet')){
+    let t=rmap[sh.getAttribute('r:id')]||'';t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
+    const x=await get(t);if(!x)continue;const rows=[];
+    for(const row of X(x).getElementsByTagName('row')){
+      const ri=(+row.getAttribute('r')||rows.length+1)-1;const arr=[];
+      for(const c of row.getElementsByTagName('c')){
+        const ref=c.getAttribute('r')||'';let ci=0;for(const ch of ref.replace(/\d+/g,''))ci=ci*26+ch.charCodeAt(0)-64;ci--;
+        const ty=c.getAttribute('t');const v=c.getElementsByTagName('v')[0];let val=null;
+        if(ty==='s')val=ss[+v?.textContent];else if(ty==='inlineStr')val=c.getElementsByTagName('t')[0]?.textContent??'';
+        else if(ty==='str'||ty==='b')val=v?.textContent??'';else if(v)val=+v.textContent;
+        arr[ci<0?arr.length:ci]=val;
+      }
+      rows[ri]=arr;
+    }
+    sheets[sh.getAttribute('name')]=Array.from(rows,r=>r||[]);
+  }
+  return sheets;
+}
+function readCsv(t){const sep=t.split('\n')[0].includes(';')?';':',';return {CSV:t.split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split(sep).map(x=>{x=x.trim().replace(/^"|"$/g,'');const n=num(x);return n!==null&&/^[-\d.,]+$/.test(x)?n:x}))}}
+async function readFile(f){const b=await f.arrayBuffer();return /\.csv$/i.test(f.name)?readCsv(new TextDecoder().decode(b)):readXlsx(b)}
+const H=s=>String(s??'').trim().toUpperCase();
+function findTable(sheets,need){for(const [n,rows] of Object.entries(sheets))for(let i=0;i<Math.min(rows.length,10);i++){const h=(rows[i]||[]).map(H);if(need.every(k=>h.includes(k)))return {rows,hi:i,h,n}}return null}
+function importMedii(sheets){
+  const t=findTable(sheets,['ZR NAME*','FROM*','TO*','SPEED 1*']);if(!t)throw new Error('nu găsesc coloanele ZR NAME*, FROM*, TO*, SPEED 1*');
+  const c=k=>t.h.indexOf(k);const got={};let last=null;
+  for(const r of t.rows.slice(t.hi+1)){const nm=String(r[c('ZR NAME*')]??'').trim()||last;const fr=num(r[c('FROM*')]),to=num(r[c('TO*')]),v=num(r[c('SPEED 1*')]);
+    if(!nm||fr===null||to===null||!v)continue;last=nm;(got[nm]??=[]).push({from:Math.round(fr*1000),to:Math.round(to*1000),v})}
+  const names=Object.keys(got);if(!names.length)throw new Error('fișierul nu are rânduri de medii');
+  for(const n of names){got[n].sort((a,b)=>a.from-b.from);if(got[n][0].from!==0)log('Atenție: '+n+' nu începe de la km 0');const old=stages[n];stages[n]={name:n,segs:got[n],refs:old?old.refs:[]}}
+  return names;
+}
+function importRefs(sheets){
+  const t=findTable(sheets,['KM','LATITUDE','LONGITUDE']);if(!t)throw new Error('nu găsesc coloanele Km, Latitude, Longitude');
+  const c=k=>t.h.indexOf(k);const refs=[];
+  for(const r of t.rows.slice(t.hi+1)){const km=num(r[c('KM')]);if(km===null)continue;const la=num(r[c('LATITUDE')])||0,lo=num(r[c('LONGITUDE')])||0;
+    refs.push({km,lat:la,lon:lo,info:String(r[c('INFO')]??'').trim(),radius:num(r[c('RADIUS')])||C('rad'),auto:!(la===0&&lo===0),st:'pend'})}
+  refs.sort((a,b)=>a.km-b.km);return refs;
+}
+$('bMed').onclick=()=>$('fMed').click();$('bRef').onclick=()=>{if(!stageObj()){toast('Importă întâi mediile sau alege o probă',true);return}$('fRef').click()};
+$('fMed').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const n=importMedii(await readFile(f));selectStage(n[0]);log('Medii importate: '+n.join(', '));toast('Importate '+n.length+' probe: '+n.join(', '))}catch(err){toast('Import eșuat: '+err.message,true)}};
+$('fRef').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=importRefs(await readFile(f));const s=stageObj();s.refs=r;saveStages();st.stage=s;renderStages();const k=r.filter(x=>x.auto).length;log('Referințe importate în '+s.name+': '+r.length+' ('+k+' cu coordonate)');toast(r.length+' referințe, '+k+' cu coordonate GPS')}catch(err){toast('Import eșuat: '+err.message,true)}};
+$('bDemo').onclick=()=>{stages[DEMO.name]={name:DEMO.name,segs:DEMO.segs.map(x=>({...x})),refs:DEMO.refs.map(r=>({...r,auto:true,st:'pend'}))};selectStage(DEMO.name);log('Proba demo Tunari încărcată');toast('Proba demo Tunari încărcată')};
+$('selStage').onchange=e=>selectStage(e.target.value);
+$('bDelStage').onclick=()=>{if(!cur)return;ask('Ștergi proba '+cur+'?',()=>{delete stages[cur];cur=Object.keys(stages)[0]||null;selectStage(cur)})};
+$('bResetRefs').onclick=()=>{resetRefs();renderStages()};
+function renderStages(){
+  const sel=$('selStage');sel.innerHTML=Object.keys(stages).map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')||'<option>–</option>';
+  const s=stageObj();st.stage=s;
+  if(!s){$('stInfo').textContent='Nicio probă.';$('tRefs').innerHTML='';return}
+  $('stInfo').textContent='Lungime '+fKm(stageLen(s))+' km · medii: '+s.segs.map(g=>fKm(g.from)+'→'+fKm(g.to)+' @ '+String(g.v).replace('.',',')).join(' · ')+' · '+s.refs.length+' referințe';
+  $('tRefs').innerHTML='<tr><th>Km</th><th>Info</th><th>GPS</th><th class="r">Rază</th><th>Auto</th><th>Stare</th></tr>'+s.refs.map((r,i)=>'<tr><td class="num">'+fKm(r.km*1000)+'</td><td>'+esc(r.info)+'</td><td class="num">'+(r.lat?r.lat.toFixed(5)+', '+r.lon.toFixed(5):'–')+'</td><td class="r">'+r.radius+'</td><td><button data-ra="'+i+'" style="min-height:34px">'+(r.auto?'da':'nu')+'</button></td><td>'+stLabel(r)+'</td></tr>').join('');
+  sel.disabled=st.running;
+}
+$('tRefs').onclick=e=>{const i=e.target.dataset.ra;if(i==null)return;const r=stageObj().refs[+i];if(!r.lat){toast('Referința nu are coordonate',true);return}r.auto=!r.auto;saveStages();renderStages()};
+function stLabel(r){return {pend:'–',ok:'<span class="g">corectat '+sgn(r.res?.corr||0,0)+' m</span>',man:'<span class="g">manual '+sgn(r.res?.corr||0,0)+' m</span>',skip:'<span class="y">ignorat</span>',undo:'<span class="y">anulat</span>',miss:'<span class="rd">ratat</span>',ask:'<span class="y">de confirmat</span>',line:'<span class="g">linie start</span>'}[r.st]||r.st}
+
+// ---------- start ----------
+function parseHMS(v){const p=String(v).trim().replace(',','.').split(/[:.\s]/).filter(Boolean);if(p.length<2)return null;const d=new Date(now());return new Date(d.getFullYear(),d.getMonth(),d.getDate(),+p[0],+p[1],+(p[2]||0)).getTime()}
+function recalcStart(){const t=parseHMS($('stTime').value);if(t===null)return false;st.officialStart=t;st.start=t-C('org')*1000;save('stTime',$('stTime').value);return true}
+function setStartMs(ms){const d=new Date(ms);$('stTime').value=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());recalcStart()}
+$('stTime').addEventListener('change',recalcStart);
+$('bMm').onclick=()=>{if(recalcStart())setStartMs(st.officialStart-60000)};$('bMp').onclick=()=>{if(recalcStart())setStartMs(st.officialStart+60000)};
+$('bMn').onclick=()=>{const t=now();setStartMs(Math.ceil((t+15000)/60000)*60000)};
+$('stMode').onchange=()=>save('mode',$('stMode').value);
+function arm(){
+  st.stage=stageObj();if(!st.stage){toast('Nicio probă încărcată',true);return false}
+  if(!recalcStart()){toast('Ora de start: HH:MM:SS',true);return false}
+  resetRefs(false);st.dist=0;st.adj=0;st.armed=true;st.running=false;st.crossed=false;st.lastDelta=null;st.rows=[];st.prev=null;
+  log('Armat '+st.stage.name+' · start oficial '+fClock(st.officialStart)+(C('org')?' (la noi '+fClock(st.start)+')':'')+' · '+($('stMode').value==='lansat'?'start lansat':'start oprit'));
+  renderStages();return true;
+}
+$('bArm').onclick=()=>arm();
+$('bLine').onclick=()=>{if(!st.armed&&!arm())return;crossLine(now(),st.dist,'manual')};
+function crossLine(tAt,odoAt,how){
+  st.dist=st.dist-odoAt;st.adj=0;st.crossed=true;st.running=true;st.armed=true;
+  const dt=(tAt-st.start)/1000;log('LINIE START ('+how+') la '+fClock(tAt)+' · '+sgn(dt,2)+' s față de ora de start');
+  const r0=st.stage.refs.find(r=>r.km===0);if(r0){r0.st='line';r0.res={dt}}
+  toast('Start: linie trecută cu '+sgn(dt,1)+' s');renderStages();
+}
+$('bStop').onclick=()=>{if(st.running||st.armed)finish('oprit manual')};
+function finish(why){for(const r of st.stage?.refs||[])if(r.trk&&r.km>0)finalizeRef(r);st.running=false;st.armed=false;log('FINAL '+(st.stage?.name||'')+' ('+why+') la '+fKm(st.dist)+' km'+(st.lastDelta!==null?' · '+sgn(st.lastDelta,2)+' s':''));
+  for(const r of st.stage?.refs||[])if(r.st==='pend'&&r.km>0)r.st='miss';saveStages();renderStages();renderReport();save('rows',st.rows)}
+
+// ---------- corecții ----------
+function adjust(m,note){st.dist+=m;st.adj+=m;record(note||('ajustare '+sgn(m,0)+' m'));log((note||'Ajustare')+': '+sgn(m,0)+' m')}
+document.querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>adjust(+b.dataset.adj));
+$('bRev').onclick=()=>{st.rev=!st.rev;$('bRev').className=st.rev?'dan':'';$('bRev').textContent=st.rev?'REV ●':'REV';log('REV '+(st.rev?'pornit':'oprit'))};
+$('bTul').onclick=()=>{
+  const s=st.stage;if(!s||!st.running){toast('Proba nu rulează',true);return}
+  let best=null;for(const r of s.refs)if(r.km>0&&(r.st==='pend'||r.st==='ask')){const d=Math.abs(r.km*1000-st.dist);if(d<C('win')*1.7&&(!best||d<best.d))best={r,d}}
+  if(!best){toast('Nicio tulipă în apropiere',true);return}
+  const r=best.r,corr=r.km*1000-st.dist,dt=timeErr(now(),r.km*1000);r.st='man';r.res={corr,dt,acc:st.hAcc};adjust(corr,'Tulipă manual '+fKm(r.km*1000));
+  showBanner(refName(r)+' · manual '+sgn(corr,0)+' m · '+sgn(dt,1)+' s',{undo:()=>{st.dist-=corr;st.adj-=corr;r.st='pend';log('Anulat manual '+fKm(r.km*1000))}});saveStages();renderStages();
+};
+function refName(r){return fKm(r.km*1000)+(r.info?' '+r.info:'')}
+function timeErr(tAt,dm){return (tAt-st.start)/1000-idealTime(st.stage,dm)} // + = târziu
+
+// banner
+let bnT=null,bnAct=null;
+function showBanner(text,act={},bad=false,sec=10){
+  bnAct=act;$('bnText').textContent=text;$('banner').className='on'+(bad?' bad':'');$('bnUndo').style.display=act.undo?'':'none';$('bnApply').style.display=act.apply?'':'none';
+  clearInterval(bnT);let n=sec;const base=act.undo?'Anulează':'';if(act.undo)$('bnUndo').textContent=base+' ('+n+')';
+  bnT=setInterval(()=>{n--;if(act.undo)$('bnUndo').textContent=base+' ('+n+')';if(n<=0)hideBanner()},1000);
+}
+function hideBanner(){clearInterval(bnT);$('banner').className='';bnAct=null}
+$('bnUndo').onclick=()=>{bnAct?.undo?.();hideBanner();saveStages();renderStages()};$('bnApply').onclick=()=>{bnAct?.apply?.();hideBanner();saveStages();renderStages()};$('bnX').onclick=hideBanner;
+function toast(t,bad){showBanner(t,{},bad,bad?6:4)}
+function ask(t,yes){showBanner(t,{apply:yes},true,15)}
+
+// ---------- motor: fiecare mesaj GPS ----------
+const R=6371008.8,rad=Math.PI/180;
+function enu(lat0,lon0,lat,lon){return [(lon-lon0)*rad*R*Math.cos(lat0*rad),(lat-lat0)*rad*R]}
+function onFix(f){
+  const l=mono();st.hzN++;st.lastPkt=l;
+  if(f.gpsMs)clockSample(f.gpsMs,f.tAcc);
+  let dt=null;
+  if(f.itow!=null&&st.lastItow!=null){dt=(f.itow-st.lastItow)/1000;if(dt<0)dt+=604800}else if(st.lastLocal!=null)dt=(l-st.lastLocal)/1000;
+  st.lastItow=f.itow??null;st.lastLocal=l;
+  let v=0,est=false;
+  if(f.fixOk){v=f.spd;st.lastGood={v,l};st.noFixSince=null}
+  else{st.noFixSince??=l;if(st.lastGood&&l-st.lastGood.l<10000){v=st.lastGood.v;est=true}}
+  if(v<0.3)v=0;
+  st.speed=v;st.fix=f.fixOk;st.sv=f.sv;st.hAcc=f.fixOk?f.hAcc:999;st.bat=f.bat;st.est=est;
+  if(f.fixOk){st.lat=f.lat;st.lon=f.lon}
+  const counting=st.armed&&(st.running||$('stMode').value==='lansat');
+  if(counting&&dt>0&&dt<5){let step=v*dt*C('cal');step+=C('comp')*step/1000;st.dist+=st.rev?-step:step}
+  if(st.armed&&f.fixOk&&st.stage)refsStep(f,l);
+  if(st.running&&l-st.lastRow>=200){st.lastRow=l;record('')}
+}
+function refsStep(f,l){
+  const s=st.stage,cur1={lat:f.lat,lon:f.lon,odo:st.dist,t:now(),acc:f.hAcc},p0=st.prev;st.prev=cur1;if(!p0)return;
+  const win=C('win');
+  for(const r of s.refs){
+    if(!r.auto||!r.lat||!(r.st==='pend')) continue;
+    const isLine=r.km===0;
+    if(isLine){if(st.crossed||$('stMode').value!=='lansat')continue}
+    else{if(!st.running)continue;if(Math.abs(r.km*1000-st.dist)>win+0.03*r.km*1000&&!r.trk)continue}
+    if(!isLine&&cfg.auto!=='1')continue;
+    const a=enu(r.lat,r.lon,p0.lat,p0.lon),b=enu(r.lat,r.lon,cur1.lat,cur1.lon);
+    const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let u=L2>0?-(a[0]*dx+a[1]*dy)/L2:0;u=Math.max(0,Math.min(1,u));
+    const px=a[0]+u*dx,py=a[1]+u*dy,d=Math.hypot(px,py),dCur=Math.hypot(b[0],b[1]);
+    if(d<=r.radius){const odo=p0.odo+u*(cur1.odo-p0.odo),t=p0.t+u*(cur1.t-p0.t),acc=Math.max(p0.acc,cur1.acc);
+      if(!r.trk||d<r.trk.d)r.trk={d,odo,t,acc,shift:0}}
+    if(r.trk&&(dCur>r.radius||dCur>r.trk.d+12))finalizeRef(r);
+  }
+  for(const r of s.refs)if(r.st==='pend'&&r.km>0&&st.running&&st.dist>r.km*1000+win+0.03*r.km*1000+r.radius){r.st='miss';log('Tulipă ratată (nedetectată): '+refName(r));saveStages();renderStages()}
+}
+function finalizeRef(r){
+  const k=r.trk;delete r.trk;
+  if(r.km===0){crossLine(k.t,k.odo,'GPS, la '+k.d.toFixed(1)+' m de punct');saveStages();return}
+  const corr=r.km*1000-k.odo,dt=timeErr(k.t,r.km*1000);
+  if(k.acc>C('acc')){r.st='skip';r.res={corr,dt,acc:k.acc,why:'GPS imprecis'};log('Ignorat '+refName(r)+': GPS imprecis ('+k.acc.toFixed(1)+' m), diferența ar fi fost '+sgn(corr,0)+' m');showBanner(refName(r)+' · GPS imprecis, necorectat ('+sgn(corr,0)+' m)',{},true,6);saveStages();renderStages();return}
+  if(Math.abs(corr)>C('max')){r.st='ask';r.res={corr,dt,acc:k.acc};log('Diferență mare la '+refName(r)+': '+sgn(corr,0)+' m, cer confirmare');
+    showBanner(refName(r)+' · diferență mare '+sgn(corr,0)+' m. Aplic?',{apply:()=>{adjust(corr,'Corecție confirmată '+fKm(r.km*1000));r.st='ok'}},true,15);saveStages();renderStages();return}
+  r.st='ok';r.res={corr,dt,acc:k.acc,d:k.d};adjust(corr,'Auto '+refName(r));
+  showBanner(refName(r)+' · corectat '+sgn(corr,0)+' m · '+sgn(dt,1)+' s',{undo:()=>{st.dist-=corr;st.adj-=corr;r.st='undo';log('Anulat de copilot: '+refName(r))}});
+  saveStages();renderStages();
+}
+
+// ---------- jurnal ----------
+function record(note){if(!st.stage)return;const t=now();st.rows.push([new Date(t).toISOString(),((t-st.start)/1000).toFixed(2),st.stage.name,(st.dist/1000).toFixed(4),st.lastDelta==null?'':st.lastDelta.toFixed(2),(st.speed*3.6).toFixed(1),st.lat?.toFixed(7)??'',st.lon?.toFixed(7)??'',st.hAcc.toFixed(1),st.sv??'',st.est?1:0,note.replace(/,/g,';')]);if(st.rows.length%50===0)save('rows',st.rows)}
+const CSVH='DateTime,Chrono_s,Stage,Km,Delta_s_late_plus,Speed_kmh,Lat,Lon,hAcc_m,SV,Estimated,Note';
+function csv(){return CSVH+'\n'+st.rows.map(r=>r.join(',')).join('\n')}
+$('bCsv').onclick=async()=>{const name='Rally_Log_'+(st.stage?.name||'X')+'_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv';const file=new File([csv()],name,{type:'text/csv'});
+  try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Salvat '+name)}catch(e){toast('Salvarea nu merge aici; folosește Copiază CSV',true)}};
+$('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(csv());toast('CSV copiat ('+st.rows.length+' rânduri)')}catch(e){toast('Copierea a fost refuzată',true)}};
+$('bClr').onclick=()=>ask('Golești jurnalul?',()=>{st.rows=[];logLines=[];save('rows',[]);save('log',[]);$('logTxt').textContent='';renderReport()});
+function renderReport(){const s=st.stage;if(!s){$('tRep').innerHTML='';return}
+  const cl=x=>Math.abs(x)<0.3?'g':Math.abs(x)<1?'y':'rd';
+  $('tRep').innerHTML='<tr><th>Km</th><th>Tulipă</th><th class="r">Eroare timp</th><th class="r">Corecție</th><th class="r">GPS</th><th>Stare</th></tr>'+s.refs.map(r=>{const x=r.res;return '<tr><td class="num">'+fKm(r.km*1000)+'</td><td>'+esc(r.info)+'</td><td class="r num '+(x?.dt!=null?cl(x.dt):'')+'">'+(x?.dt!=null?sgn(x.dt,2)+' s':'–')+'</td><td class="r num">'+(x?.corr!=null?sgn(x.corr,0)+' m':'–')+'</td><td class="r num">'+(x?.acc!=null&&x.acc<999?x.acc.toFixed(1)+' m':'–')+'</td><td>'+stLabel(r)+'</td></tr>'}).join('')}
+
+// ---------- afișaj ----------
+const hintTxt={late:'ACCELEREAZĂ',early:'ÎNCETINEȘTE',ok:'PERFECT'};
+function render(){
+  const l=mono(),t=now(),s=st.stage;
+  if(l-st.hzT>=1000){st.hz=st.hzN;st.hzN=0;st.hzT=l}
+  // stări
+  const age=(l-st.lastPkt)/1000,src=cfg.src;
+  const pb=$('pBle');
+  if(sim)setPill(pb,'Simulare · '+st.hz+' Hz','warn');
+  else if(src==='phone')setPill(pb,phoneWatch!=null?'GPS telefon':'GPS telefon: oprit',phoneWatch!=null?'warn':'bad');
+  else setPill(pb,bleOn?'RaceBox · '+st.hz+' Hz'+(st.bat!=null?' · '+(st.bat&127)+'%':''):'RaceBox: neconectat',bleOn?(st.hz>=20?'ok':'warn'):'bad');
+  const pf=$('pFix'),noGps=st.lastPkt===0||age>2||!st.fix;
+  if(noGps){const ns=st.lastPkt===0?0:st.noFixSince?(l-st.noFixSince)/1000:age;setPill(pf,'GPS: lipsă'+(ns>1?' '+ns.toFixed(0)+' s':''),ns>8||st.lastPkt===0?'bad':'warn')}
+  else setPill(pf,'GPS: '+st.hAcc.toFixed(1)+' m · '+st.sv+' sat',st.hAcc<=2?'ok':st.hAcc<=C('acc')?'warn':'bad');
+  const pc=$('pClk'),ca=(l-clk.last)/1000;
+  if(clk.off===null)setPill(pc,'Ceas: telefon','bad');else if(ca>3)setPill(pc,'Ceas: menținut '+ca.toFixed(0)+' s','warn');else setPill(pc,'Ceas: GPS','ok');
+  const pa=$('pAuto');const autoOk=cfg.auto==='1'&&!noGps&&st.hAcc<=C('acc');setPill(pa,cfg.auto!=='1'?'Auto: oprit':autoOk?'Auto: activ':'Auto: suspendat',cfg.auto!=='1'?'':autoOk?'ok':'warn');
+  // valori
+  const extra=st.running&&age>0.2&&age<3?st.speed*Math.min(age,3)*(st.rev?-1:1):0,dist=st.dist+extra;
+  $('vKm').textContent=fKm(dist);$('vSpd').textContent=(st.speed*3.6).toFixed(0);$('vClk').textContent=fClock(t);
+  if(!s)return;
+  const el=(t-st.start)/1000,len=stageLen(s);
+  $('vAvg').textContent=String(avgAt(s,dist)).replace('.',',');
+  if(st.armed&&!st.running&&$('stMode').value==='oprit'&&el>=0){st.running=true;st.dist=0;log('START (oprit) la '+fClock(t))}
+  $('lChr').textContent=el<0?'Până la start':'Cronometru';$('vChr').textContent=st.armed||st.running?fDur(el):'–';
+  // următoarea tulipă
+  const nx=s.refs.find(r=>r.km>0&&r.km*1000>dist-30&&(r.st==='pend'||r.st==='ask'));
+  if(nx){$('nKm').textContent=fKm(nx.km*1000);$('nInfo').textContent=nx.info||'Tulipă';$('nIn').textContent='în '+Math.max(0,nx.km*1000-dist).toFixed(0)+' m'+(nx.auto&&nx.lat?' · auto GPS':' · manual')}
+  else{$('nKm').textContent=st.running?fKm(len):'–';$('nInfo').textContent=s.name+(st.running?' · final':'');$('nIn').textContent=st.running?'în '+Math.max(0,len-dist).toFixed(0)+' m':(s.refs.length+' referințe · '+fKm(len)+' km')}
+  const D=$('delta'),hint=$('hint');
+  if(st.running){
+    const iT=idealTime(s,dist),delta=el-iT;st.lastDelta=delta;const iD=idealDist(s,el),dm=iD-dist;
+    $('vIdeal').textContent=fKm(iD);
+    const z=C('zero'),shown=cfg.sign==='late'?delta:-delta,k=Math.abs(delta)<=z?'ok':delta>0?'late':'early';
+    D.textContent=sgn(shown,1);D.style.color=k==='ok'?'var(--ok)':k==='late'?'var(--late)':'var(--early)';hint.textContent=hintTxt[k];hint.style.color=D.style.color;
+    const vT=avgAt(s,dist),catchV=Math.max(0,vT+dm/20*3.6);
+    $('dm').textContent=(dm>=0?'în urmă ':'în avans ')+Math.abs(dm).toFixed(0)+' m'+(Math.abs(dm)>20?' · ține '+catchV.toFixed(0)+' km/h':'');
+    $('needle').style.left=(50+Math.max(-2,Math.min(2,delta))*24)+'%';
+    if(dist>=len+60&&st.running){record('final');finish('distanță atinsă')}
+  }else{
+    D.textContent=st.armed?(el<0?fDur(el):'LINIE'):'–';D.style.color='var(--acc)';
+    hint.textContent=st.armed?($('stMode').value==='lansat'?(st.crossed?'':'aștept linia de start'):'start oprit, armat'):'';hint.style.color='var(--mut)';
+    $('dm').textContent=st.armed&&$('stMode').value==='lansat'&&!st.crossed?'pornit de la armare: '+fKm(dist)+' km':'';$('vIdeal').textContent='–';$('needle').style.left='50%';
+  }
+  $('bArm').textContent=st.armed?'Rearmează':'Armează';document.body.classList.toggle('run',st.running);
+}
+function loop(){render();requestAnimationFrame(loop)}
+function setPill(e,t,c){if(e.textContent!==t)e.textContent=t;const cn='pill '+(c||'');if(e.className!==cn)e.className=cn}
+setInterval(()=>{if(document.hidden)render()},250); // ține motorul viu dacă rAF e oprit
+
+// ---------- RaceBox (protocol UBX 0xB5 0x62, clasa 0xFF id 0x01, 80 octeți) ----------
+let rx=new Uint8Array(0);
+function feed(bytes){const n=new Uint8Array(rx.length+bytes.length);n.set(rx);n.set(bytes,rx.length);rx=n;
+  while(rx.length>=8){let i=0;while(i<rx.length-1&&!(rx[i]===0xB5&&rx[i+1]===0x62))i++;if(i>0){rx=rx.slice(i);continue}
+    const len=rx[4]|(rx[5]<<8);if(len>504){rx=rx.slice(2);continue}if(rx.length<8+len)break;
+    let a=0,b=0;for(let k=2;k<6+len;k++){a=(a+rx[k])&255;b=(b+a)&255}
+    if(a===rx[6+len]&&b===rx[7+len]&&rx[2]===0xFF&&rx[3]===0x01&&len===80)parseRB(new DataView(rx.buffer,rx.byteOffset+6,80));
+    rx=rx.slice(8+len)}}
+function parseRB(dv){
+  const itow=dv.getUint32(0,true),Y=dv.getUint16(4,true),M=dv.getUint8(6),D=dv.getUint8(7),h=dv.getUint8(8),mi=dv.getUint8(9),s=dv.getUint8(10),valid=dv.getUint8(11),tAcc=dv.getUint32(12,true),nano=dv.getInt32(16,true);
+  const fix=dv.getUint8(20),ff=dv.getUint8(21),sv=dv.getUint8(23),lon=dv.getInt32(24,true)/1e7,lat=dv.getInt32(28,true)/1e7,hAcc=dv.getUint32(40,true)/1000,spd=dv.getInt32(48,true)/1000,bat=dv.getUint8(67);
+  const gpsMs=(valid&7)===7?Date.UTC(Y,M-1,D,h,mi,s)+nano/1e6:null;
+  onFix({itow,gpsMs,tAcc,fixOk:!!(ff&1)&&fix>=2,sv,lat,lon,hAcc,spd,bat});
+}
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',TXC='6e400003-b5a3-f393-e0a9-e50e24dcca9e';let dev=null,bleOn=false,phoneWatch=null;
+$('bConn').onclick=async()=>{
+  if(cfg.src==='phone'){startPhone();return}
+  if(!navigator.bluetooth){toast('Bluetooth indisponibil aici. Deschide pagina în Chrome pe Android, de la adresa ei HTTPS.',true);return}
+  try{dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'RaceBox'}],optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',()=>{bleOn=false;log('RaceBox deconectat, reconectez…');reconnect()});await gatt()}
+  catch(e){toast('Conectare eșuată: '+e.message,true);log('Conectare eșuată: '+e.message)}
+};
+async function gatt(){const sv=await dev.gatt.connect(),s=await sv.getPrimaryService(SVC),ch=await s.getCharacteristic(TXC);
+  ch.addEventListener('characteristicvaluechanged',ev=>feed(new Uint8Array(ev.target.value.buffer,ev.target.value.byteOffset,ev.target.value.byteLength)));await ch.startNotifications();bleOn=true;log('Conectat la '+dev.name)}
+async function reconnect(){for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,1000));try{await gatt();return}catch(e){}}log('Reconectare eșuată; apasă Conectează')}
+function startPhone(){
+  if(!navigator.geolocation){toast('GPS indisponibil',true);return}
+  if(phoneWatch!=null){navigator.geolocation.clearWatch(phoneWatch);phoneWatch=null;log('GPS telefon oprit');return}
+  let last=null;
+  phoneWatch=navigator.geolocation.watchPosition(p=>{const c=p.coords;let spd=c.speed;
+    if((spd==null||isNaN(spd))&&last){const a=enu(last.lat,last.lon,c.latitude,c.longitude);spd=Math.hypot(a[0],a[1])/Math.max(0.2,(p.timestamp-last.t)/1000)}
+    last={lat:c.latitude,lon:c.longitude,t:p.timestamp};onFix({itow:null,gpsMs:null,fixOk:true,sv:'–',lat:c.latitude,lon:c.longitude,hAcc:c.accuracy,spd:spd||0})},
+    e=>{toast('GPS telefon: '+e.message,true)},{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+  log('GPS telefon pornit');
+}
+
+// ---------- simulare pe traseul demo, cu pachete RaceBox reale ----------
+let sim=null;
+$('bSim').onclick=()=>{
+  if(sim){clearInterval(sim.t);sim=null;$('bSim').textContent='Simulare';log('Simulare oprită');return}
+  if(cur!==DEMO.name)$('bDemo').onclick();
+  const line=DEMO.line,o=line[0],P=line.map(p=>enu(o[0],o[1],p[0],p[1]));const cum=[0];for(let i=1;i<P.length;i++)cum.push(cum[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+  const total=cum[cum.length-1],pre=120,dir=[P[1][0]-P[0][0],P[1][1]-P[0][1]],dl=Math.hypot(...dir);
+  const at=s=>{if(s<0)return [P[0][0]+dir[0]/dl*s,P[0][1]+dir[1]/dl*s];let i=1;while(i<cum.length-1&&cum[i]<s)i++;const u=(s-cum[i-1])/(cum[i]-cum[i-1]||1);return [P[i-1][0]+(P[i][0]-P[i-1][0])*u,P[i-1][1]+(P[i][1]-P[i-1][1])*u]};
+  const toLL=xy=>[o[0]+xy[1]/R/rad,o[1]+xy[0]/(R*Math.cos(o[0]*rad))/rad];
+  $('stMode').value='lansat';const t0=now();setStartMs(Math.ceil((t0+20000)/1000)*1000);arm();
+  sim={s:-pre,itow:0,t:null,nE:0,nN:0};const bias=1+C('simErr')/100,noise=C('simNoise');
+  log('Simulare: start lansat la '+fClock(st.officialStart)+', eroare distanță '+cfg.simErr+'%, zgomot '+cfg.simNoise+' m');
+  sim.t=setInterval(()=>{
+    const tt=now(),el=(tt-st.start)/1000;let v;
+    if(!st.crossed){const need=-sim.s,left=-el;v=left>0.5?Math.max(3,Math.min(14,need/left)):30/3.6}
+    else{const s=st.stage,iD=idealDist(s,el);v=Math.max(2,Math.min(16,avgAt(s,st.dist)/3.6+(iD-st.dist)/8))}
+    if(sim.s>total+80){$('bSim').onclick();return}
+    sim.s+=v*0.04;sim.itow+=40;sim.nE=sim.nE*0.97+(Math.random()-.5)*noise*0.5;sim.nN=sim.nN*0.97+(Math.random()-.5)*noise*0.5;
+    const xy=at(sim.s),ll=toLL([xy[0]+sim.nE,xy[1]+sim.nN]);
+    const pk=buildPacket(Date.now(),sim.itow,v*bias,ll[0],ll[1],Math.max(0.6,noise));feed(pk.slice(0,40));feed(pk.slice(40));
+  },40);
+  $('bSim').textContent='Oprește simularea';tab('race');
+};
+function buildPacket(ms,itow,spd,lat,lon,acc){const p=new DataView(new ArrayBuffer(80)),d=new Date(ms);
+  p.setUint32(0,itow,true);p.setUint16(4,d.getUTCFullYear(),true);p.setUint8(6,d.getUTCMonth()+1);p.setUint8(7,d.getUTCDate());p.setUint8(8,d.getUTCHours());p.setUint8(9,d.getUTCMinutes());p.setUint8(10,d.getUTCSeconds());p.setUint8(11,7);
+  p.setUint32(12,30,true);p.setInt32(16,d.getUTCMilliseconds()*1e6,true);p.setUint8(20,3);p.setUint8(21,1);p.setUint8(23,14);p.setInt32(24,Math.round(lon*1e7),true);p.setInt32(28,Math.round(lat*1e7),true);
+  p.setUint32(40,Math.round(acc*1000),true);p.setInt32(48,Math.round(spd*1000),true);p.setUint8(67,88);
+  const out=new Uint8Array(88);out.set([0xB5,0x62,0xFF,0x01,80,0]);out.set(new Uint8Array(p.buffer),6);let a=0,b=0;for(let k=2;k<86;k++){a=(a+out[k])&255;b=(b+a)&255}out[86]=a;out[87]=b;return out}
+
+// ---------- tab-uri, ecran ----------
+function tab(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id===v));document.querySelectorAll('#tabs [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='log')renderReport();if(v==='stages')renderStages()}
+document.querySelectorAll('#tabs [data-v]').forEach(b=>b.onclick=()=>tab(b.dataset.v));
+$('bFs').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch(e){toast('Ecranul complet nu e permis aici',true)}};
+let wl=null;async function wake(){try{wl=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});document.addEventListener('pointerdown',()=>{if(!wl||wl.released)wake()},{once:false,passive:true});
+
+// pornire
+$('logTxt').textContent=logLines.join('\n');
+$('stMode').value=load('mode','lansat');
+const sv=load('stTime',null);if(sv)$('stTime').value=sv;else $('bMn').onclick();
+renderStages();recalcStart();wake();requestAnimationFrame(loop);
+window.__rc={st,stages,cfg,clk,onFix,feed};
+}
+</script>
+</body>
+</html>
