@@ -62,6 +62,8 @@ body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-colum
 #startBox .row2{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
 #delta{margin-bottom:.08em}#vClk{font-size:clamp(17px,min(3.8vw,6vh),26px)!important}
 @media (orientation:landscape) and (max-height:500px){.btns button{min-height:48px}.kvs{gap:5px;margin-top:5px}.btns{margin-top:5px}.kv{padding:4px 8px}#startBox{margin-top:5px;padding:6px}#next{padding:6px 10px}#top{padding:4px 8px}.pill{font-size:12px;padding:3px 8px}#tabs button{min-height:32px}.view{padding:6px}}
+#delta.cd{font-size:clamp(44px,min(15vw,20vh),140px)}
+@media (max-width:560px){#startBox{grid-template-columns:repeat(3,minmax(0,1fr))}#startBox>div:first-child{grid-column:1/-1}}
 #banner{position:fixed;left:8px;right:8px;bottom:calc(10px + env(safe-area-inset-bottom));display:none;gap:10px;align-items:center;background:#24302b;border:2px solid var(--acc);border-radius:14px;padding:10px 12px;z-index:9;box-shadow:0 8px 30px #000a}
 #banner.on{display:flex}#bnText{flex:1;font-size:17px;font-weight:600}
 #banner.bad{border-color:var(--bad)}
@@ -94,7 +96,7 @@ body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-colum
       <div><label for="stTime">Ora de start (oficială)</label><input id="stTime" class="num" inputmode="numeric" placeholder="10:52:00"></div>
       <button id="bMm">−1′</button><button id="bMp">+1′</button><button id="bMn">Minutul următor</button>
       <div class="row2">
-        <select id="stMode" aria-label="Tip start"><option value="lansat">Start lansat</option><option value="oprit">Start oprit</option></select>
+        <select id="stMode" aria-label="Tip start"><option value="lansat">Lansat</option><option value="oprit">Oprit</option></select>
         <button id="bArm" class="pri">Armează</button>
         <button id="bLine">LINIE</button>
       </div>
@@ -429,7 +431,7 @@ function render(){
   const pb=$('pBle');
   if(sim)setPill(pb,'Simulare · '+st.hz+' Hz','warn');
   else if(src==='phone')setPill(pb,phoneWatch!=null?'GPS telefon':'GPS telefon: oprit',phoneWatch!=null?'warn':'bad');
-  else setPill(pb,bleOn?'RaceBox · '+st.hz+' Hz'+(st.bat!=null?' · '+(st.bat&127)+'%':''):'RaceBox: neconectat',bleOn?(st.hz>=20?'ok':'warn'):'bad');
+  else setPill(pb,bleOn?'RaceBox · '+st.hz+' Hz'+(st.bat!=null?' · '+(st.bat&127)+'%':''):'RaceBox: neconectat',bleOn?(st.hz>=15?'ok':'warn'):'bad');
   const pf=$('pFix'),noGps=st.lastPkt===0||age>2||!st.fix;
   if(noGps){const ns=st.lastPkt===0?0:st.noFixSince?(l-st.noFixSince)/1000:age;setPill(pf,'GPS: lipsă'+(ns>1?' '+ns.toFixed(0)+' s':''),ns>8||st.lastPkt===0?'bad':'warn')}
   else setPill(pf,'GPS: '+st.hAcc.toFixed(1)+' m · '+st.sv+' sat',st.hAcc<=2?'ok':st.hAcc<=C('acc')?'warn':'bad');
@@ -453,13 +455,13 @@ function render(){
     const iT=idealTime(s,dist),delta=el-iT;st.lastDelta=delta;const iD=idealDist(s,el),dm=iD-dist;
     $('vIdeal').textContent=fKm(iD);
     const z=C('zero'),shown=cfg.sign==='late'?delta:-delta,k=Math.abs(delta)<=z?'ok':delta>0?'late':'early';
-    D.textContent=sgn(shown,1);D.style.color=k==='ok'?'var(--ok)':k==='late'?'var(--late)':'var(--early)';hint.textContent=hintTxt[k];hint.style.color=D.style.color;
+    D.textContent=sgn(shown,1);D.classList.remove('cd');D.style.color=k==='ok'?'var(--ok)':k==='late'?'var(--late)':'var(--early)';hint.textContent=hintTxt[k];hint.style.color=D.style.color;
     const vT=avgAt(s,dist),catchV=Math.max(0,vT+dm/20*3.6);
     $('dm').textContent=(dm>=0?'în urmă ':'în avans ')+Math.abs(dm).toFixed(0)+' m'+(Math.abs(dm)>20?' · ține '+catchV.toFixed(0)+' km/h':'');
     $('needle').style.left=(50+Math.max(-2,Math.min(2,delta))*24)+'%';
     if(dist>=len+60&&st.running){record('final');finish('distanță atinsă')}
   }else{
-    D.textContent=st.armed?(el<0?fDur(el):'LINIE'):'–';D.style.color='var(--acc)';
+    D.textContent=st.armed?(el<0?fDur(el):'LINIE'):'–';D.classList.add('cd');D.style.color='var(--acc)';
     hint.textContent=st.armed?($('stMode').value==='lansat'?(st.crossed?'':'aștept linia de start'):'start oprit, armat'):'';hint.style.color='var(--mut)';
     $('dm').textContent=st.armed&&$('stMode').value==='lansat'&&!st.crossed?'pornit de la armare: '+fKm(dist)+' km':'';$('vIdeal').textContent='–';$('needle').style.left='50%';
   }
