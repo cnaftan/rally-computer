@@ -52,10 +52,15 @@ body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-colum
 #dm{color:var(--mut);font-size:18px;min-height:1.4em}
 .bar{position:relative;height:18px;border-radius:9px;margin:8px 4px;background:linear-gradient(90deg,var(--early) 0 44%,var(--ok) 44% 56%,var(--late) 56%)}
 #needle{position:absolute;top:-6px;width:8px;height:30px;border-radius:4px;background:#fff;left:50%;transform:translateX(-50%);transition:left .12s;box-shadow:0 0 0 2px #0008}
-#next{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:baseline}
-#nKm{font-size:clamp(30px,min(8vw,11vh),56px);font-weight:800;grid-row:span 2}
-#nInfo{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#nIn{color:var(--mut);font-size:15px}
+#next{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center}
+#nArr{width:clamp(56px,16vw,84px);height:clamp(56px,16vw,84px);grid-row:span 2;color:var(--acc)}
+#nLeft{font-size:clamp(44px,13vw,76px);font-weight:800;line-height:1}
+#nLeft small{font-size:.45em;font-weight:700;margin-left:4px;color:var(--mut)}
+#nInfo{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nProg{grid-column:1/-1;height:10px;border-radius:5px;background:var(--pan2);overflow:hidden}#nProg i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#nIn{grid-column:1/-1;color:var(--mut);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#next.near{border-color:var(--warn)}#next.near #nLeft,#next.near #nArr{color:var(--warn)}#next.near #nProg i{background:var(--warn)}
+#next.now{border-color:var(--ok);background:#173d2c}#next.now #nLeft,#next.now #nArr{color:var(--ok)}#next.now #nProg i{background:var(--ok)}
 .kvs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
 .kv{background:var(--pan2);border-radius:10px;padding:6px 8px}.kv b{display:block;font-size:12px;font-weight:500;color:var(--mut)}.kv span{font-size:clamp(20px,min(4.6vw,7vh),30px);font-weight:700}
 .btns{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:8px}.btns button{font-size:20px;font-weight:700;min-height:58px;padding:4px}
@@ -80,8 +85,10 @@ body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-colum
   </div>
   <div>
     <div class="card" id="next">
-      <div id="nKm" class="num">–</div>
+      <svg id="nArr" viewBox="0 0 60 60" aria-hidden="true"></svg>
+      <div id="nLeft" class="num">–</div>
       <div id="nInfo">Nicio probă încărcată</div>
+      <div id="nProg"><i id="nBar"></i></div>
       <div id="nIn" class="num">Mergi la Probe și importă fișierele Excel sau proba demo.</div>
     </div>
     <div class="kvs">
@@ -450,9 +457,15 @@ function render(){
   if(st.armed&&!st.running&&$('stMode').value==='oprit'&&el>=0){st.running=true;st.dist=0;log('START (oprit) la '+fClock(t))}
   $('lChr').textContent=el<0?'Până la start':'Cronometru';$('vChr').textContent=st.armed||st.running?fDur(el):'–';
   // următoarea tulipă
-  const nx=s.refs.find(r=>r.km>0&&r.km*1000>dist-30&&(r.st==='pend'||r.st==='ask'));
-  if(nx){$('nKm').textContent=fKm(nx.km*1000);$('nInfo').textContent=nx.info||'Tulipă';$('nIn').textContent='în '+Math.max(0,nx.km*1000-dist).toFixed(0)+' m'+(nx.auto&&nx.lat?' · auto GPS':' · manual')}
-  else{$('nKm').textContent=st.running?fKm(len):'–';$('nInfo').textContent=s.name+(st.running?' · final':'');$('nIn').textContent=st.running?'în '+Math.max(0,len-dist).toFixed(0)+' m':(s.refs.length+' referințe · '+fKm(len)+' km')}
+  const pend=s.refs.filter(r=>r.km>0&&r.km*1000>dist-30&&(r.st==='pend'||r.st==='ask'));const nx=pend[0],nx2=pend[1];
+  const ref0=st.running||st.armed?(nx||{km:len/1000,info:'FINAL'}):null;
+  if(ref0){const tgt=ref0.km*1000,left=Math.max(0,tgt-dist);
+    let prevKm=0;for(const r of s.refs)if(r.km*1000<tgt-1&&r.km*1000>prevKm)prevKm=r.km*1000;const span=Math.max(1,tgt-prevKm);
+    $('nLeft').innerHTML=left<1000?left.toFixed(0)+'<small>m</small>':(left/1000).toFixed(2).replace('.',',')+'<small>km</small>';
+    $('nInfo').textContent=fKm(tgt)+' · '+(ref0.info||'Tulipă');$('nBar').style.width=Math.min(100,Math.max(0,(1-left/span)*100))+'%';
+    $('nIn').textContent=nx2?'apoi '+(nx2.info||fKm(nx2.km*1000))+' după '+((nx2.km-ref0.km)*1000).toFixed(0)+' m':(nx?'apoi final după '+(len-tgt).toFixed(0)+' m':'final');
+    setArrow(ref0.info);$('next').className='card'+(left<=30?' now':left<=100?' near':'')}
+  else{$('nLeft').textContent='–';$('nInfo').textContent=s.name;$('nBar').style.width='0';$('nIn').textContent=s.refs.length+' referințe · '+fKm(len)+' km';setArrow('');$('next').className='card'}
   const D=$('delta'),hint=$('hint');
   if(st.running){
     const iT=idealTime(s,dist),delta=el-iT;st.lastDelta=delta;const iD=idealDist(s,el),dm=iD-dist;
@@ -471,6 +484,17 @@ function render(){
   $('bArm').textContent=st.armed?'Rearmează':'Armează';document.body.classList.toggle('run',st.running);
 }
 function loop(){render();requestAnimationFrame(loop)}
+let lastArr=null;
+function setArrow(info){const t=String(info||'').toLowerCase();let k='dot';
+  if(/final/.test(t))k='fin';else{let best=1e9;for(const [kk,re] of [['l',/st[âa]ng|left|\bl\b/],['r',/dreapt|right|\br\b/],['s',/drept|[îi]nainte|straight|\bs\b/]]){const m=t.search(re);if(m>=0&&m<best){best=m;k=kk}}}
+  if(k===lastArr)return;lastArr=k;
+  const L='stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round"';
+  const base='<circle cx="30" cy="54" r="4" fill="currentColor"/><path d="M30 54 V30" '+L+'/>';
+  const A={l:'<path d="M30 30 H12" '+L+'/><path d="M4 30 L16 20 L16 40 Z" fill="currentColor"/>',
+    r:'<path d="M30 30 H48" '+L+'/><path d="M56 30 L44 20 L44 40 Z" fill="currentColor"/>',
+    s:'<path d="M30 30 V12" '+L+'/><path d="M30 2 L20 14 L40 14 Z" fill="currentColor"/>',
+    fin:'<path d="M14 22 H46 M14 30 H46" stroke="currentColor" stroke-width="5"/>',dot:''};
+  $('nArr').innerHTML=base+A[k];}
 function setPill(e,t,c){if(e.textContent!==t)e.textContent=t;const cn='pill '+(c||'');if(e.className!==cn)e.className=cn}
 setInterval(()=>{if(document.hidden)render()},250); // ține motorul viu dacă rAF e oprit
 
