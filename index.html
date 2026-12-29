@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d1311">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Rally Computer</title>
 <meta name="claude:search" content="Calculator de bord pentru raliuri de regularitate: arată avansul sau întârzierea față de media impusă, distanța, viteza și următoarea tulipă. Se conectează la un receptor GPS prin Bluetooth, importă medii și referințe din Excel și corectează automat distanța la tulipe. Ecran întunecat, cifre mari, ca un trip master.">
 <style>
@@ -333,7 +336,7 @@ function finish(why){for(const r of st.stage?.refs||[])if(r.trk&&r.km>0)finalize
   for(const r of st.stage?.refs||[])if(r.st==='pend'&&r.km>0)r.st='miss';saveStages();renderStages();renderReport();save('rows',st.rows)}
 
 // ---------- corecții ----------
-function adjust(m,note){st.dist+=m;st.adj+=m;record(note||('ajustare '+sgn(m,0)+' m'));log((note||'Ajustare')+': '+sgn(m,0)+' m')}
+function adjust(m,note){st.dist+=m;st.adj+=m;record((note?note+' ':'ajustare ')+sgn(m,0)+' m');log((note||'Ajustare')+': '+sgn(m,0)+' m')}
 document.querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>adjust(+b.dataset.adj));
 $('bRev').onclick=()=>{st.rev=!st.rev;$('bRev').className=st.rev?'dan':'';$('bRev').textContent=st.rev?'REV ●':'REV';log('REV '+(st.rev?'pornit':'oprit'))};
 $('bTul').onclick=()=>{
@@ -549,6 +552,7 @@ $('stMode').value=load('mode','lansat');
 const sv=load('stTime',null);if(sv)$('stTime').value=sv;else $('bMn').onclick();
 renderStages();recalcStart();wake();requestAnimationFrame(loop);
 window.__rc={st,stages,cfg,clk,onFix,feed};
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
