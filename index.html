@@ -132,6 +132,7 @@ body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-colum
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:500}
 td.r,th.r{text-align:right}
 .scroll{overflow-x:auto}
+#tSegs input,#tRefs input{min-height:40px;padding:6px;font-size:16px}#tSegs td,#tRefs td{padding:4px}.ki{width:92px}.vi{width:70px}.ri{width:60px}.ii{min-width:160px}.xb{min-height:40px;padding:4px 10px}
 .g{color:var(--ok)}.y{color:var(--warn)}.rd{color:var(--bad)}
 .rowb{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 #logTxt{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-wrap;max-height:50vh;overflow:auto;background:#0a0f0d;border-radius:10px;padding:8px;user-select:text}
@@ -149,9 +150,15 @@ td.r,th.r{text-align:right}
   <div class="frm"><div><label for="selStage">Proba activă</label><select id="selStage"></select></div>
    <div><label for="stStart">Ora de start a probei (zi de raliu)</label><input id="stStart" class="num" inputmode="numeric" placeholder="11:42:00"></div>
    <div><label for="cDay">Zi de raliu</label><select id="cDay"><option value="1">Trec automat la proba următoare</option><option value="0">Oprit</option></select></div></div>
+  <div class="rowb" style="align-items:end"><div style="flex:1;min-width:160px"><label for="newName" class="mut">Probă nouă, introdusă de mână</label><input id="newName" placeholder="PS1"></div><button id="bNew" class="pri">Creează proba</button><button id="bDup">Duplică proba activă</button></div>
   <div id="stInfo" class="mut" style="margin-top:6px"></div>
+  <h2>Medii</h2>
+  <div class="scroll"><table id="tSegs"></table></div>
+  <div class="rowb"><button id="bAddSeg">Adaugă schimbare de medie</button></div>
+  <h2>Referințe (tulipe)</h2>
   <div class="scroll"><table id="tRefs"></table></div>
-  <div class="rowb"><button id="bDelStage" class="dan">Șterge proba</button><button id="bResetRefs">Resetează starea tulipelor</button></div>
+  <div class="rowb"><button id="bAddRef" class="pri">Adaugă referință</button><button id="bAddHere">Referință aici (km și GPS de acum)</button></div>
+  <div class="rowb"><button id="bExpRabbit">Exportă pentru Rabbit (2 fișiere Excel)</button><button id="bDelStage" class="dan">Șterge proba</button><button id="bResetRefs">Resetează starea tulipelor</button></div>
  </div>
 </section>
 
@@ -344,13 +351,67 @@ $('bResetRefs').onclick=()=>{resetRefs();renderStages()};
 function renderStages(){
   const sel=$('selStage');sel.innerHTML=Object.keys(stages).map(n=>'<option'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')||'<option>–</option>';
   const s=stageObj();st.stage=s;
-  if(!s){$('stInfo').textContent='Nicio probă.';$('tRefs').innerHTML='';return}
+  if(!s){$('stInfo').textContent='Nicio probă.';$('tRefs').innerHTML='';$('tSegs').innerHTML='';return}
   $('stStart').value=s.startTime||'';
   $('stInfo').textContent=(s.route?'Traseu încărcat ('+(s.route.length)+' puncte) · ':'Fără traseu · ')+'Lungime '+fKm(stageLen(s))+' km · medii: '+s.segs.map(g=>fKm(g.from)+'→'+fKm(g.to)+' @ '+String(g.v).replace('.',',')).join(' · ')+' · '+s.refs.length+' referințe';
-  $('tRefs').innerHTML='<tr><th>Km</th><th>Info</th><th>GPS</th><th class="r">Rază</th><th>Auto</th><th>Stare</th></tr>'+s.refs.map((r,i)=>'<tr><td class="num">'+fKm(r.km*1000)+'</td><td>'+esc(r.info)+'</td><td class="num">'+(r.lat?r.lat.toFixed(5)+', '+r.lon.toFixed(5):'–')+'</td><td class="r">'+r.radius+'</td><td><button data-ra="'+i+'" style="min-height:34px">'+(r.auto?'da':'nu')+'</button></td><td>'+stLabel(r)+'</td></tr>').join('');
+  const busy=document.activeElement&&(document.activeElement.closest('#tSegs')||document.activeElement.closest('#tRefs'));
+  if(!busy){
+  $('tSegs').innerHTML='<tr><th>De la km</th><th>Până la km</th><th>Medie (km/h)</th><th></th></tr>'+s.segs.map((g,i)=>'<tr><td><input class="ki num" inputmode="decimal" data-g="'+i+'" data-k="from" value="'+fKm(g.from)+'"></td><td><input class="ki num" inputmode="decimal" data-g="'+i+'" data-k="to" value="'+fKm(g.to)+'"></td><td><input class="vi num" inputmode="decimal" data-g="'+i+'" data-k="v" value="'+String(g.v).replace('.',',')+'"></td><td><button class="xb" data-gx="'+i+'" aria-label="Șterge">✕</button></td></tr>').join('');
+  $('tRefs').innerHTML='<tr><th>Km</th><th>Info</th><th>GPS</th><th>Rază</th><th>Auto</th><th>Stare</th><th></th></tr>'+s.refs.map((r,i)=>'<tr><td><input class="ki num" inputmode="decimal" data-r="'+i+'" data-k="km" value="'+fKm(r.km*1000)+'"></td><td><input class="ii" data-r="'+i+'" data-k="info" value="'+esc(r.info)+'"></td><td class="num" style="white-space:nowrap">'+(r.lat?r.lat.toFixed(5)+', '+r.lon.toFixed(5):'–')+' <button class="xb" data-rh="'+i+'">aici</button></td><td><input class="ri num" inputmode="numeric" data-r="'+i+'" data-k="radius" value="'+r.radius+'"></td><td><button class="xb" data-ra="'+i+'">'+(r.auto?'da':'nu')+'</button></td><td>'+stLabel(r)+'</td><td><button class="xb" data-rx="'+i+'" aria-label="Șterge">✕</button></td></tr>').join('');
+  }
   sel.disabled=st.running;
 }
-$('tRefs').onclick=e=>{const i=e.target.dataset.ra;if(i==null)return;const r=stageObj().refs[+i];if(!r.lat){toast('Referința nu are coordonate',true);return}r.auto=!r.auto;saveStages();renderStages()};
+$('tRefs').onclick=e=>{const d=e.target.dataset,s=stageObj();if(!s)return;
+  if(d.ra!=null){const r=s.refs[+d.ra];if(!r.lat){toast('Referința nu are coordonate',true);return}r.auto=!r.auto}
+  else if(d.rh!=null){if(!st.fix||st.lat==null){toast('Fără poziție GPS',true);return}const r=s.refs[+d.rh];r.lat=+st.lat.toFixed(7);r.lon=+st.lon.toFixed(7);r.auto=true;toast('Coordonate puse: precizie '+st.hAcc.toFixed(1)+' m')}
+  else if(d.rx!=null){const r=s.refs[+d.rx];ask('Ștergi referința '+fKm(r.km*1000)+' '+(r.info||'')+'?',()=>{s.refs.splice(+d.rx,1);saveStages();renderStages()});return}
+  else return;saveStages();renderStages()};
+function editCell(e){const t=e.target,d=t.dataset,s=stageObj();if(!s)return;
+  if(d.g!=null){const g=s.segs[+d.g],v=num(t.value);if(v===null||v<0){toast('Valoare invalidă',true);renderStages();return}
+    if(d.k==='v'){if(v<=0){toast('Media trebuie să fie peste 0',true);return}g.v=v}else g[d.k]=Math.round(v*1000);
+    s.segs.sort((a,b)=>a.from-b.from);for(let i=0;i<s.segs.length-1;i++)if(d.k==='to'&&s.segs[i]===g)s.segs[i+1].from=g.to;
+    if(s.segs[0].from!==0)toast('Prima medie trebuie să înceapă de la km 0',true)}
+  else if(d.r!=null){const r=s.refs[+d.r];if(d.k==='info')r.info=t.value.trim();else{const v=num(t.value);if(v===null||v<0){toast('Valoare invalidă',true);renderStages();return}if(d.k==='km')r.km=Math.round(v*1000)/1000;else r.radius=Math.max(5,Math.round(v))}
+    s.refs.sort((a,b)=>a.km-b.km)}
+  else return;saveStages();t.blur();renderStages()}
+$('tSegs').addEventListener('change',editCell);$('tRefs').addEventListener('change',editCell);
+$('tSegs').onclick=e=>{const i=e.target.dataset.gx;if(i==null)return;const s=stageObj();if(s.segs.length<2){toast('Proba trebuie să aibă cel puțin o medie',true);return}s.segs.splice(+i,1);for(let k=1;k<s.segs.length;k++)s.segs[k].from=s.segs[k-1].to;s.segs[0].from=0;saveStages();renderStages()};
+$('bAddSeg').onclick=()=>{const s=stageObj();if(!s){toast('Creează sau alege o probă',true);return}const l=s.segs[s.segs.length-1];s.segs.push(l?{from:l.to,to:l.to+1000,v:l.v}:{from:0,to:1000,v:50});saveStages();renderStages()};
+$('bNew').onclick=()=>{const n=$('newName').value.trim().toUpperCase().replace(/\s+/g,'_');if(!n){toast('Scrie numele probei',true);return}if(stages[n]){toast('Există deja '+n,true);return}
+  stages[n]={name:n,segs:[{from:0,to:5000,v:50}],refs:[{km:0,lat:0,lon:0,info:'START',radius:30,auto:false,st:'pend'}]};$('newName').value='';selectStage(n);log('Probă nouă: '+n);toast('Proba '+n+' creată: completează mediile și referințele')};
+$('bDup').onclick=()=>{const s=stageObj();if(!s)return;let n=s.name+'_2',k=2;while(stages[n])n=s.name+'_'+(++k);stages[n]=JSON.parse(JSON.stringify({...s,name:n,startTime:null}));selectStage(n);toast('Copie: '+n)};
+function addRef(here){const s=stageObj();if(!s){toast('Creează sau alege o probă',true);return}
+  const km=here?Math.max(0,st.dist/1000):(s.refs.length?s.refs[s.refs.length-1].km+0.5:0);
+  const r={km:Math.round(km*1000)/1000,lat:0,lon:0,info:'',radius:30,auto:false,st:'pend'};
+  if(here){if(!st.fix||st.lat==null){toast('Fără poziție GPS: am pus doar km-ul',true)}else{r.lat=+st.lat.toFixed(7);r.lon=+st.lon.toFixed(7);r.auto=true}}
+  s.refs.push(r);s.refs.sort((a,b)=>a.km-b.km);saveStages();renderStages();toast('Referință la '+fKm(r.km*1000)+(r.lat?' cu GPS':''))}
+$('bAddRef').onclick=()=>addRef(false);$('bAddHere').onclick=()=>addRef(true);
+// ---------- export xlsx (format Rabbit), fără biblioteci ----------
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=0xFFFFFFFF;for(const x of b)c=t[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}})();
+function zip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  for(const [name,txt] of files){const nb=enc.encode(name),db=enc.encode(txt),crc=CRC(db);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,db.length,true);h.setUint32(22,db.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,db);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);c.setUint32(20,db.length,true);c.setUint32(24,db.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+db.length}
+  const cdl=cd.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdl,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xlsx(sheet,rows){const x=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const col=i=>String.fromCharCode(65+i);
+  const sd=rows.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((v,ci)=>typeof v==='number'?'<c r="'+col(ci)+(ri+1)+'"><v>'+v+'</v></c>':'<c r="'+col(ci)+(ri+1)+'" t="inlineStr"><is><t>'+x(v)+'</t></is></c>').join('')+'</row>').join('');
+  return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+x(sheet)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ['xl/worksheets/sheet1.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+sd+'</sheetData></worksheet>']])}
+async function saveFiles(list){const files=list.map(([n,b])=>new File([b],n,{type:b.type}));
+  try{if(navigator.canShare?.({files})){await navigator.share({files,title:'Rally Computer'});return}}catch(e){if(e.name==='AbortError')return}
+  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,400))}}
+$('bExpRabbit').onclick=()=>{const s=stageObj();if(!s){toast('Alege o probă',true);return}const n=s.name;
+  const med=[['ZR NAME*','FROM*','TO*','SPEED 1*'],...s.segs.map(g=>[n,+(g.from/1000).toFixed(3),+(g.to/1000).toFixed(3),g.v])];
+  const ref=[['Km','Latitude','Longitude','Info','Radius','OrgKm'],...s.refs.map(r=>[r.km,r.lat||0,r.lon||0,r.info||'',r.radius,r.km])];
+  const base=n.split(/[_\s]+/).map(w=>w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()).join('_');
+  saveFiles([[base+'_Medii.xlsx',xlsx('Sheet1',med)],[base+'_Referinte.xlsx',xlsx('Rabbit References',ref)]]);log('Export Rabbit: '+n)};
 function stLabel(r){return {pend:'–',ok:'<span class="g">corectat '+sgn(r.res?.corr||0,0)+' m</span>',man:'<span class="g">manual '+sgn(r.res?.corr||0,0)+' m</span>',skip:'<span class="y">ignorat</span>',undo:'<span class="y">anulat</span>',miss:'<span class="rd">ratat</span>',ask:'<span class="y">de confirmat</span>',line:'<span class="g">linie start</span>'}[r.st]||r.st}
 
 // ---------- start ----------
