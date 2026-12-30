@@ -112,7 +112,7 @@ body.run #startBox>:not(.r3){display:none}body.run #startBox{grid-template-colum
       <div><label for="stTime">Ora de start (oficială)</label><input id="stTime" class="num" inputmode="numeric" placeholder="10:52:00"></div>
       <button id="bMm">−1′</button><button id="bMp">+1′</button><button id="bMn">Minutul următor</button>
       <div class="row2">
-        <select id="stMode" aria-label="Tip start"><option value="lansat">Lansat</option><option value="oprit">Oprit</option></select>
+        <select id="stMode" aria-label="Tip start"><option value="lansat">Lansat</option><option value="trecere">La trecere</option><option value="oprit">Oprit</option></select>
         <button id="bArm" class="pri">Armează</button>
         <button id="bLine">LINIE</button>
       </div>
@@ -361,17 +361,19 @@ $('stTime').addEventListener('change',recalcStart);
 $('bMm').onclick=()=>{if(recalcStart())setStartMs(st.officialStart-60000)};$('bMp').onclick=()=>{if(recalcStart())setStartMs(st.officialStart+60000)};
 $('bMn').onclick=()=>{const t=now();setStartMs(Math.ceil((t+15000)/60000)*60000)};
 $('stMode').onchange=()=>save('mode',$('stMode').value);
+const mode=()=>$('stMode').value,flying=()=>mode()!=='oprit';
 function arm(keepRows){
   st.stage=stageObj();if(!st.stage){toast('Nicio probă încărcată',true);return false}
-  if(!recalcStart()){toast('Ora de start: HH:MM:SS',true);return false}
+  if(mode()==='trecere'){st.start=st.officialStart=Infinity}else if(!recalcStart()){toast('Ora de start: HH:MM:SS',true);return false}
   resetRefs(false);st.dist=0;st.adj=0;st.armed=true;st.running=false;st.crossed=false;st.lastDelta=null;if(!keepRows)st.rows=[];st.prev=null;routeCache=null;al.clear();adapt.hist=[];adapt.lastKm=0;adapt.proposed=false;beepState.id=null;
-  log('Armat '+st.stage.name+' · start oficial '+fClock(st.officialStart)+(C('org')?' (la noi '+fClock(st.start)+')':'')+' · '+($('stMode').value==='lansat'?'start lansat':'start oprit'));
+  log('Armat '+st.stage.name+(mode()==='trecere'?' · start la trecerea liniei':' · start oficial '+fClock(st.officialStart)+(C('org')?' (la noi '+fClock(st.start)+')':'')+' · '+(mode()==='lansat'?'start lansat':'start oprit')));
   renderStages();return true;
 }
 $('bArm').onclick=()=>arm();
 $('bLine').onclick=()=>{if(!st.armed&&!arm())return;crossLine(now(),st.dist,'manual')};
 function crossLine(tAt,odoAt,how){
   st.dist=st.dist-odoAt;st.adj=0;st.crossed=true;st.running=true;st.armed=true;
+  if(mode()==='trecere'){st.start=st.officialStart=tAt;const d=new Date(tAt);$('stTime').value=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())}
   const dt=(tAt-st.start)/1000;log('LINIE START ('+how+') la '+fClock(tAt)+' · '+sgn(dt,2)+' s față de ora de start');
   const r0=st.stage.refs.find(r=>r.km===0);if(r0){r0.st='line';r0.res={dt}}
   toast('Start: linie trecută cu '+sgn(dt,1)+' s');renderStages();
@@ -423,7 +425,7 @@ function onFix(f){
   if(v<0.3)v=0;
   st.speed=v;st.fix=f.fixOk;st.sv=f.sv;st.hAcc=f.fixOk?f.hAcc:999;st.bat=f.bat;st.est=est;
   if(f.fixOk){st.lat=f.lat;st.lon=f.lon}
-  const counting=st.armed&&(st.running||$('stMode').value==='lansat');
+  const counting=st.armed&&(st.running||flying());
   if(counting&&dt>0&&dt<5){let step=v*dt*C('cal');step+=C('comp')*step/1000;st.dist+=st.rev?-step:step}
   if(calib.on&&dt>0&&dt<5)calib.raw+=v*dt;
   if(st.running&&f.fixOk&&st.stage)watchRoute(f);
@@ -436,7 +438,7 @@ function refsStep(f,l){
   for(const r of s.refs){
     if(!r.auto||!r.lat||!(r.st==='pend')) continue;
     const isLine=r.km===0;
-    if(isLine){if(st.crossed||$('stMode').value!=='lansat')continue}
+    if(isLine){if(st.crossed||!flying())continue}
     else{if(!st.running)continue;if(Math.abs(r.km*1000-st.dist)>win+0.03*r.km*1000&&!r.trk)continue}
     if(!isLine&&cfg.auto!=='1')continue;
     const a=enu(r.lat,r.lon,p0.lat,p0.lon),b=enu(r.lat,r.lon,cur1.lat,cur1.lon);
@@ -522,7 +524,7 @@ function preCheck(){const l=mono(),s=st.stage,age=(l-st.lastPkt)/1000,el=(now()-
     ['Probă '+(s?s.name:'–'),s&&s.segs.length?'ok':'bad'],
     [(s?s.refs.filter(r=>r.lat&&r.auto).length:0)+' tulipe GPS',s&&s.refs.some(r=>r.lat&&r.auto)?'ok':'warn'],
     ['Traseu',s?.route?'ok':'warn'],
-    ['Start în '+(el<0?fDur(-el):'trecut'),el<-10?'ok':el<0?'warn':'bad'],
+    mode()==='trecere'?['Start la trecere','ok']:['Start în '+(el<0?fDur(-el):'trecut'),el<-10?'ok':el<0?'warn':'bad'],
     ['Factor '+cfg.cal,'ok']];
   return items.map(([t,c])=>'<span class="'+c+'">'+esc(t)+'</span>').join('')}
 
@@ -564,7 +566,7 @@ function render(){
   const el=(t-st.start)/1000,len=stageLen(s);
   $('vAvg').textContent=String(avgAt(s,dist)).replace('.',',');
   if(st.armed&&!st.running&&$('stMode').value==='oprit'&&el>=0){st.running=true;st.dist=0;log('START (oprit) la '+fClock(t))}
-  $('lChr').textContent=el<0?'Până la start':'Cronometru';$('vChr').textContent=st.armed||st.running?fDur(el):'–';
+  const wait=st.start===Infinity;$('lChr').textContent=wait?'Cronometru':el<0?'Până la start':'Cronometru';$('vChr').textContent=wait?'–':st.armed||st.running?fDur(el):'–';
   // următoarea tulipă
   const pend=s.refs.filter(r=>r.km>0&&r.km*1000>dist-30&&(r.st==='pend'||r.st==='ask'));const nx=pend[0],nx2=pend[1];
   const ref0=st.running||st.armed?(nx||{km:len/1000,info:'FINAL'}):null;
@@ -586,9 +588,9 @@ function render(){
     $('needle').style.left=(50+Math.max(-2,Math.min(2,delta))*24)+'%';
     if(dist>=len+60&&st.running){record('final');finish('distanță atinsă')}
   }else{
-    D.textContent=st.armed?(el<0?fDur(el):'LINIE'):'–';D.classList.add('cd');D.style.color='var(--acc)';
-    hint.textContent=st.armed?($('stMode').value==='lansat'?(st.crossed?'':'aștept linia de start'):'start oprit, armat'):'';hint.style.color='var(--mut)';
-    $('dm').textContent=st.armed&&$('stMode').value==='lansat'&&!st.crossed?'pornit de la armare: '+fKm(dist)+' km':'';$('vIdeal').textContent='–';$('needle').style.left='50%';
+    D.textContent=st.armed?(wait?'LINIE':el<0?fDur(el):'LINIE'):'–';D.classList.add('cd');D.style.color='var(--acc)';
+    hint.textContent=st.armed?(flying()?(st.crossed?'':wait?'pornește la trecerea liniei':'aștept linia de start'):'start oprit, armat'):'';hint.style.color='var(--mut)';
+    $('dm').textContent=st.armed&&flying()&&!st.crossed?'pornit de la armare: '+fKm(dist)+' km':'';$('vIdeal').textContent='–';$('needle').style.left='50%';
   }
   $('bArm').textContent=st.armed?'Rearmează':'Armează';document.body.classList.toggle('run',st.running);
   if(!st.running&&l-(st.preT||0)>500){st.preT=l;$('pre').innerHTML=preCheck()}
