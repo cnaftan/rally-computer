@@ -143,7 +143,7 @@ td.r,th.r{text-align:right}
   <div class="rowb">
     <input type="file" id="fMed" accept=".xlsx,.csv" hidden><button id="bMed" class="pri">Importă medii</button>
     <input type="file" id="fRef" accept=".xlsx,.csv" hidden><button id="bRef">Importă referințe în proba selectată</button>
-    <input type="file" id="fRoute" accept=".kml,.gpx,.xml" hidden><button id="bRoute">Importă traseul (KML/GPX)</button>
+    <input type="file" id="fRoute" hidden><button id="bRoute">Importă traseul (KML/GPX)</button>
     <button id="bDemo">Încarcă proba demo Tunari</button>
   </div>
   <div class="frm"><div><label for="selStage">Proba activă</label><select id="selStage"></select></div>
@@ -333,7 +333,7 @@ $('bDemo').onclick=()=>{stages[DEMO.name]={name:DEMO.name,segs:DEMO.segs.map(x=>
 $('selStage').onchange=e=>selectStage(e.target.value);
 $('stStart').addEventListener('change',()=>{const s=stageObj();if(!s)return;const v=$('stStart').value.trim();if(v&&parseHMS(v)===null){toast('Ora: HH:MM:SS',true);return}s.startTime=v||null;saveStages();if(v&&!st.armed){$('stTime').value=v;recalcStart()}renderStages()});
 $('bRoute').onclick=()=>{if(!stageObj()){toast('Alege întâi proba',true);return}$('fRoute').click()};
-$('fRoute').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const pts=parseRoute(await f.text());if(pts.length<2)throw new Error('nu am găsit nicio linie de traseu');const s=stageObj();s.route=pts;routeCache=null;saveStages();renderStages();log('Traseu importat în '+s.name+': '+pts.length+' puncte, '+fKm(routeLen(pts))+' km');toast('Traseu: '+fKm(routeLen(pts))+' km')}catch(err){toast('Import traseu eșuat: '+err.message,true)}};
+$('fRoute').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{let txt=await f.text();if(!/<(kml|gpx|coordinates|trkpt)/i.test(txt))throw new Error('fișierul nu e KML sau GPX ('+f.name+')');const pts=parseRoute(txt);if(pts.length<2)throw new Error('nu am găsit nicio linie de traseu');const s=stageObj();s.route=pts;routeCache=null;saveStages();renderStages();log('Traseu importat în '+s.name+': '+pts.length+' puncte, '+fKm(routeLen(pts))+' km');toast('Traseu: '+fKm(routeLen(pts))+' km')}catch(err){toast('Import traseu eșuat: '+err.message,true)}};
 function parseRoute(txt){const X=new DOMParser().parseFromString(txt,'application/xml');let best=[];
   for(const ls of X.getElementsByTagName('coordinates')){const pts=ls.textContent.trim().split(/\s+/).map(c=>c.split(',').map(Number)).filter(c=>c.length>=2&&!isNaN(c[0])&&!isNaN(c[1])).map(c=>[c[1],c[0]]);if(pts.length>best.length)best=pts}
   for(const tag of ['trkpt','rtept']){const pts=[...X.getElementsByTagName(tag)].map(p=>[+p.getAttribute('lat'),+p.getAttribute('lon')]);if(pts.length>best.length)best=pts}
